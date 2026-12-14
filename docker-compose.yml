@@ -1,10 +1,25 @@
+# Работает и через Portainer (Stacks → Repository), и командой `docker compose up -d --build`.
 services:
   dmp-presence:
     build: .
     container_name: dmp-presence
     restart: unless-stopped
-    network_mode: host        # нужно, чтобы видеть устройства офисной сети
+    network_mode: host        # нужно, чтобы видеть телефоны в офисной сети
     cap_add: [NET_RAW, NET_ADMIN]
-    env_file: .env
+    environment:
+      - ADMIN_USER=${ADMIN_USER:-admin}
+      - ADMIN_PASS=${ADMIN_PASS:-}
+      - PORT=${PORT:-8090}
+      - TZ=${TZ:-Asia/Almaty}
+      - WORK_START=${WORK_START:-09:00}
+      - WORK_END=${WORK_END:-18:00}
+      - LATE_TOLERANCE_MIN=${LATE_TOLERANCE_MIN:-10}
+      - WORKDAYS=${WORKDAYS:-1,2,3,4,5}
+      - GRACE_MIN=${GRACE_MIN:-15}
+      - SCAN_INTERVAL=${SCAN_INTERVAL:-60}
+      - SCAN_IFACE=${SCAN_IFACE:-}
     volumes:
-      - ./data:/data
+      - presence_data:/data
+
+volumes:
+  presence_data:
