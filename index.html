@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DMP — Присутствие</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--line:#e3e6eb;--text:#1d2430;--mute:#6b7380;--acc:#1f5fbf;--ok:#1e8e4e;--warn:#c27a00;--bad:#c0392b}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+header{background:#14213d;color:#fff;padding:14px 22px;display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+header b{font-size:17px}nav a{color:#c9d3e6;margin-right:16px;cursor:pointer;text-decoration:none}nav a.on{color:#fff;border-bottom:2px solid #fff;padding-bottom:3px}
+#st{margin-left:auto;font-size:12px;color:#c9d3e6}
+main{padding:20px 22px;max-width:1200px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px;overflow-x:auto}
+table{border-collapse:collapse;width:100%}th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:#c5cad3}.dot.on{background:var(--ok)}
+.late{color:var(--bad);font-weight:600}.mute{color:var(--mute);font-size:13px}
+.kpis{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 18px;min-width:150px}
+.kpi b{font-size:26px;display:block}
+input,select{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px}
+button{font:inherit;background:var(--acc);color:#fff;border:0;border-radius:6px;padding:7px 14px;cursor:pointer}
+button.ghost{background:#fff;color:var(--text);border:1px solid var(--line)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tag{font-size:11px;padding:2px 7px;border-radius:10px;background:#fff4e0;color:var(--warn)}
+.cell{font-size:12px}.cell.late{background:#fdecea}.cell.abs{color:#b0b6bf}
+</style>
+</head>
+<body>
+<header><b>DMP · Присутствие</b>
+<nav><a data-v="today" class="on">Сегодня</a><a data-v="report">Отчёт за месяц</a><a data-v="emps">Сотрудники</a><a data-v="devs">Устройства в сети</a></nav>
+<span id="st"></span></header>
+<main id="m"></main>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let view="today",ST={},EMPS=[];
+async function api(p,o={}){const r=await fetch(p,{headers:{"Content-Type":"application/json"},...o});if(!r.ok)throw new Error(await r.text());return r.json()}
+document.querySelectorAll("nav a").forEach(a=>a.onclick=()=>{view=a.dataset.v;document.querySelectorAll("nav a").forEach(x=>x.classList.toggle("on",x==a));render()});
+async function status(){ST=await api("/api/status");$("#st").textContent=ST.last_error?("⚠ Сканер: "+ST.last_error):(ST.last_scan?`Скан ${ST.last_scan.slice(11,16)} · устройств в сети: ${ST.last_count}`:"Сканер запускается…")}
+async function render(){await status();({today:vToday,report:vReport,emps:vEmps,devs:vDevs})[view]()}
+
+async function vToday(){const d=await api("/api/today");const inn=d.filter(x=>x.in_office).length,came=d.filter(x=>x.arrival).length,late=d.filter(x=>x.late_min).length;
+ $("#m").innerHTML=`<div class="kpis"><div class="kpi"><b>${inn}</b>сейчас в офисе</div><div class="kpi"><b>${came}/${d.length}</b>пришли сегодня</div>
+ <div class="kpi"><b style="color:var(--bad)">${late}</b>опоздали (после ${ST.work_start} + ${ST.late_tolerance_min} мин)</div><div class="kpi"><b>${d.length-came}</b>нет сегодня</div></div>
+ <div class="card"><table><tr><th>Сотрудник</th><th>Должность</th><th>Приход</th><th>Опоздание</th><th>Уход</th><th>Часов</th></tr>
+ ${d.map(x=>`<tr><td><span class="dot ${x.in_office?"on":""}"></span>${esc(x.name)}</td><td class="mute">${esc(x.position)}</td>
+ <td>${x.arrival||"—"}</td><td class="${x.late_min?"late":""}">${x.late_min?x.late_min+" мин":""}</td>
+ <td>${x.in_office?'<span class="mute">в офисе</span>':(x.departure||"—")}</td><td>${x.arrival?x.hours.toFixed(1):""}</td></tr>`).join("")||'<tr><td colspan=6 class="mute">Добавьте сотрудников и привяжите их телефоны во вкладке «Устройства в сети».</td></tr>'}
+ </table></div>`}
+
+async function vReport(){const m=$("#mon")?.value||ST.now.slice(0,7);const r=await api("/api/report?month="+m);const days=[...new Set(r.flatMap(x=>Object.keys(x.days)))].sort();
+ $("#m").innerHTML=`<div class="row" style="margin-bottom:12px"><input type="month" id="mon" value="${m}" onchange="vReport()"><a href="/api/report.csv?month=${m}"><button class="ghost">Скачать CSV (Excel)</button></a></div>
+ <div class="card"><table><tr><th>Сотрудник</th><th>В офисе</th><th>Пропуски</th><th>Опоздания</th><th>Мин. опозданий</th><th>Часов</th><th>Ср. приход</th>${days.map(d=>`<th>${d.slice(8)}</th>`).join("")}</tr>
+ ${r.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.present}</td><td>${x.absent}</td><td class="${x.lates?"late":""}">${x.lates}</td><td>${x.late_min}</td><td>${x.hours}</td><td>${x.avg_arrival}</td>
+ ${days.map(d=>{const v=x.days[d];return`<td class="cell ${!v.a?"abs":v.late?"late":""}">${v.a?v.a+"<br>"+(v.b||"…"):"—"}</td>`}).join("")}</tr>`).join("")}</table></div>`}
+
+async function vEmps(){EMPS=await api("/api/employees");
+ $("#m").innerHTML=`<div class="card"><div class="row"><input id="en" placeholder="ФИО"><input id="ep" placeholder="Должность"><button onclick="addEmp()">Добавить сотрудника</button></div></div>
+ <div class="card"><table><tr><th>Сотрудник</th><th>Должность</th><th>Устройства</th><th>Статус</th><th></th></tr>
+ ${EMPS.map(e=>`<tr><td>${esc(e.name)}</td><td class="mute">${esc(e.position)}</td><td class="mute">${e.devices.map(d=>esc(d.label||d.mac)).join(", ")||'<span class="tag">не привязан телефон</span>'}</td>
+ <td>${e.active?"работает":"<span class='mute'>уволен/архив</span>"}</td><td><button class="ghost" onclick="toggleEmp(${e.id})">${e.active?"В архив":"Вернуть"}</button></td></tr>`).join("")}</table></div>`}
+async function addEmp(){const name=$("#en").value.trim();if(!name)return;await api("/api/employees",{method:"POST",body:JSON.stringify({name,position:$("#ep").value})});vEmps()}
+async function toggleEmp(id){const e=EMPS.find(x=>x.id==id);await api("/api/employees/"+id,{method:"PUT",body:JSON.stringify({name:e.name,position:e.position,active:!e.active})});vEmps()}
+
+async function vDevs(){const [d,emps]=await Promise.all([api("/api/devices?hours=24"),api("/api/employees")]);EMPS=emps;
+ const opts=v=>`<option value="">— не сотрудник —</option>`+emps.filter(e=>e.active).map(e=>`<option value="${e.id}" ${v==e.id?"selected":""}>${esc(e.name)}</option>`).join("");
+ $("#m").innerHTML=`<div class="card mute">Здесь все устройства, которые были в офисной сети за сутки. Как найти телефон сотрудника: попросите его отключиться от Wi-Fi и подключиться снова — его устройство окажется вверху списка как «в сети» с новым временем. Привяжите его к сотруднику.<br>
+ <span class="tag">частный MAC</span> — телефон подменяет свой адрес: сотруднику нужно один раз выключить «Частный адрес Wi-Fi» (iPhone) / выбрать «MAC-адрес устройства» (Android) для офисной сети, иначе учёт будет сбиваться.</div>
+ <div class="card"><table><tr><th>Устройство</th><th>IP</th><th>Производитель</th><th>Последний раз</th><th>Сотрудник</th><th>Подпись</th><th></th></tr>
+ ${d.map(x=>`<tr><td><span class="dot ${x.online?"on":""}"></span><code>${x.mac}</code> ${x.randomized?'<span class="tag">частный MAC</span>':""}</td><td>${x.ip}</td><td class="mute">${esc(x.vendor)}</td><td>${x.last_seen.slice(11,16)}</td>
+ <td><select id="s_${x.mac}">${opts(x.employee_id)}</select></td><td><input id="l_${x.mac}" value="${esc(x.label)}" placeholder="напр. iPhone" style="width:120px"></td>
+ <td><button onclick="assign('${x.mac}')">Сохранить</button></td></tr>`).join("")}</table></div>`}
+async function assign(mac){const v=$("#s_"+CSS.escape(mac)).value;await api("/api/devices/"+mac,{method:"PUT",body:JSON.stringify({employee_id:v?+v:null,label:$("#l_"+CSS.escape(mac)).value})});vDevs()}
+render();setInterval(()=>{if(view=="today")render()},60000);
+</script>
+</body>
+</html>

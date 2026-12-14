@@ -1,0 +1,10 @@
+services:
+  dmp-presence:
+    build: .
+    container_name: dmp-presence
+    restart: unless-stopped
+    network_mode: host        # нужно, чтобы видеть устройства офисной сети
+    cap_add: [NET_RAW, NET_ADMIN]
+    env_file: .env
+    volumes:
+      - ./data:/data
